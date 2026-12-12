@@ -22,7 +22,6 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -45,7 +44,6 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     private Button primaryButton;
     private Button collapseButton;
     private Button updateButton;
-    private DialView preview;
     private SeekBar sizeSlider;
     private SeekBar opacitySlider;
     private SeekBar intervalSlider;
@@ -143,9 +141,6 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         helpParams.leftMargin = dp(12);
         header.addView(help, helpParams);
         content.addView(header, matchWrap());
-        TextView tagline = Ui.text(this, "把遥控器，放回屏幕上。", 24, Ui.ACCENT, true);
-        add(content, tagline, 24);
-        add(content, paragraph("为 TV 应用准备的屏幕方向键。先打开目标应用，再用悬浮圆盘操作。"), 10);
 
         LinearLayout columns = new LinearLayout(this);
         columns.setOrientation(twoColumns ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -165,10 +160,15 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
             rightParams.topMargin = dp(16);
             columns.addView(right, rightParams);
         }
+        int columnDp = twoColumns
+                ? (configuration.screenWidthDp - 48 - 24) / 2
+                : configuration.screenWidthDp - 32;
+        // 双按钮并排约需 110dp/钮（16sp 六字按钮 + 边距）；更窄的屏（如 240dp 老平板/盒子）自动整行单按钮。
+        boolean buttonsInline = columnDp - 40 >= 2 * 110 + 8;
         buildStatusCard(left);
-        buildPreviewCard(left);
-        buildSettingsCard(right);
-        buildAboutCard(right);
+        buildSettingsCard(right, buttonsInline);
+        // 横屏宽屏双栏时，「关于」放在左栏原圆盘预览的位置；竖屏单栏时保持在设置之后、页面最底部。
+        buildAboutCard(twoColumns ? left : right);
         setContentView(page);
         if (Build.VERSION.SDK_INT >= 20) page.requestApplyInsets();
         syncSettings();
@@ -185,35 +185,12 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         add(card, statusDescription, 10);
         primaryButton = button("启用悬浮按钮", true, this::toggleOverlay);
         add(card, primaryButton, 20);
-        add(card, button("回到桌面", false, this::goHome), 10);
-        add(card, paragraph("这里仅展示外观预览，不测试按键，以免打乱目标应用焦点。"), 12);
         parent.addView(card, matchWrap());
     }
 
-    private void buildPreviewCard(LinearLayout parent) {
+    private void buildSettingsCard(LinearLayout parent, boolean inline) {
         LinearLayout card = card();
-        card.addView(Ui.text(this, "圆盘预览", 20, Ui.TEXT, true), matchWrap());
-        FrameLayout frame = new FrameLayout(this);
-        frame.setContentDescription("圆盘外观预览，不可操作");
-        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        frame.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        preview = new DialView(this, settings, null);
-        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        FrameLayout.LayoutParams dialParams = new FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER);
-        frame.addView(preview, dialParams);
-        LinearLayout.LayoutParams frameParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(224));
-        frameParams.topMargin = dp(8);
-        card.addView(frame, frameParams);
-        TextView caption = paragraph("仅预览 · 上下左右与确认\n预览固定 200 dp，实际圆盘按你的设置显示。");
-        caption.setGravity(Gravity.CENTER);
-        add(card, caption, 4);
-        add(parent, card, 16);
-    }
-
-    private void buildSettingsCard(LinearLayout parent) {
-        LinearLayout card = card();
-        card.addView(Ui.text(this, "调到顺手", 22, Ui.TEXT, true), matchWrap());
+        card.addView(Ui.text(this, "软件设置", 22, Ui.TEXT, true), matchWrap());
         add(card, paragraph("更改立即保存，并应用到悬浮圆盘。"), 8);
         sizeLabel = label(card, "圆盘大小", 22);
         sizeSlider = slider(card, "size", 160, 320);
@@ -226,35 +203,57 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         intervalSlider = slider(card, "interval", 100, 350);
         hapticSwitch = settingSwitch("触感反馈", "haptic");
         add(card, hapticSwitch, 16);
-        add(card, button("重置圆盘位置", false, () -> {
-            settings.resetPosition();
-            syncSettings();
-            toast("已重置位置并展开圆盘");
-        }), 20);
         collapseButton = button("收起为小泡泡", false, () -> {
             settings.putBoolean("collapsed", !settings.collapsed());
             syncSettings();
         });
-        add(card, collapseButton, 10);
-        add(card, button("系统无障碍服务设置", false, () -> {
+        Button resetButton = button("重置默认设置", false, () -> {
+            settings.resetDefaults();
+            syncSettings();
+            toast("已恢复默认设置");
+        });
+        Button serviceButton = button("无障碍服务", false, () -> {
             if (accessibilityEnabled()) openServiceSettings();
             else showPermissionExplanation(false);
-        }), 10);
+        });
+        addPair(card, inline, 20, resetButton, collapseButton);
+        if (Build.VERSION.SDK_INT < 33) {
+            // 方向键在旧系统走 root 通道；提供手动入口提前完成授权检测，结果即时回报。
+            Button rootButton = button("Root权限", false, () -> {
+                RemoteAccessibilityService service = RemoteAccessibilityService.getInstance();
+                if (service == null) {
+                    toast("无障碍服务未连接，请先开启服务。");
+                    return;
+                }
+                Toast.makeText(this, "正在检测 Root 通道…", Toast.LENGTH_SHORT).show();
+                service.requestRootProbe(ready -> toast(ready
+                        ? "Root 通道已就绪，方向键可用。"
+                        : "未获得 Root 授权，方向键不可用；返回键不受影响。"));
+            });
+            addPair(card, inline, 10, serviceButton, rootButton);
+        } else {
+            addPair(card, inline, 10, serviceButton);
+        }
         parent.addView(card, matchWrap());
     }
 
     private void buildAboutCard(LinearLayout parent) {
         LinearLayout card = card();
         card.addView(Ui.text(this, "关于 xuniBTN", 20, Ui.TEXT, true), matchWrap());
-        add(card, paragraph("作者：莫莫先生\n基于 GPL-3.0 协议开源"), 10);
-        add(card, button("查看开源仓库", false,
-                () -> openTrustedLink(UpdateChecker.REPOSITORY_URL)), 16);
-        add(card, button("B 站主页", false, () -> openTrustedLink(BILIBILI_URL)), 10);
+        TextView slogan = Ui.text(this, "把遥控器，放回屏幕上。", 24, Ui.ACCENT, true);
+        slogan.setGravity(Gravity.CENTER);
+        add(card, slogan, 12);
+        TextView author = Ui.text(this, "作者：莫莫先生", 16, Ui.MUTED, false);
+        author.setGravity(Gravity.CENTER);
+        add(card, author, 4);
+        Button repoButton = button("GitHub仓库", false,
+                () -> openTrustedLink(UpdateChecker.REPOSITORY_URL));
+        Button homeButton = button("B 站主页", false, () -> openTrustedLink(BILIBILI_URL));
         updateButton = button("检查更新", false, () -> {
             if (!updateChecker.check(true)) toast(UpdateChecker.FAILURE_MESSAGE);
             refreshUpdateButton();
         });
-        add(card, updateButton, 10);
+        add(card, buttonRow(repoButton, homeButton, updateButton), 16);
         add(parent, card, 16);
     }
 
@@ -345,7 +344,6 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
             hapticSwitch.setChecked(settings.haptic());
             intervalSlider.setEnabled(settings.repeat());
             intervalLabel.setTextColor(settings.repeat() ? Ui.TEXT : Ui.MUTED);
-            preview.refreshAppearance();
         } finally {
             syncing = false;
         }
@@ -403,21 +401,13 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
             description = "服务已连接，圆盘与小泡泡均未显示。点下方按钮可重新显示。";
             action = "显示悬浮按钮";
         }
-        setText(statusTitle, title);
-        description = appendDirectionNote(description);
+        String badge = service == null ? "" : service.rootBadge();
+        setText(statusTitle, badge.isEmpty() ? title : title + " · " + badge);
         setText(statusDescription, description);
         setText(primaryButton, action);
         setText(collapseButton, settings.collapsed() ? "重新展开圆盘" : "收起为小泡泡");
         collapseButton.setEnabled(showing);
         collapseButton.setAlpha(showing ? 1f : 0.5f);
-    }
-
-    /** 在状态卡说明后追加旧系统方向键通道说明；Android 13+ 无需附加。 */
-    private String appendDirectionNote(String description) {
-        RemoteAccessibilityService service = RemoteAccessibilityService.getInstance();
-        String note = service == null ? "" : service.directionNote();
-        if (note.isEmpty()) return description;
-        return description + "\n「" + note + "」";
     }
 
     private void toggleOverlay() {
@@ -455,13 +445,6 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         }
     }
 
-    private void goHome() {
-        Intent home = new Intent(Intent.ACTION_MAIN);
-        home.addCategory(Intent.CATEGORY_HOME);
-        home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (!launch(home)) toast("未找到系统桌面，请使用系统主页手势或按键。");
-    }
-
     private boolean launch(Intent intent) {
         try {
             startActivity(intent);
@@ -480,14 +463,14 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     }
 
     private void showHelp() {
-        showTextDialog("使用帮助", "• 启用悬浮按钮后，先回到桌面并打开需要操作的 TV 应用。"
-                        + "本页圆盘只是预览，不会发送按键。\n\n"
+        showTextDialog("使用帮助", "• 启用悬浮按钮后，先回到桌面并打开需要操作的 TV 应用，"
+                        + "再用悬浮圆盘操作。\n\n"
                         + "• 拖动圆盘顶部手柄可移动位置；圆盘下方依次提供返回、收起和设置。\n\n"
-                        + "• 收起后的小泡泡也可拖动，轻点即可恢复圆盘。位置不合适时，可直接重置位置。\n\n"
+                        + "• 收起后的小泡泡也可拖动，轻点即可恢复圆盘。大小或位置不合适时，可点软件设置里的「重置默认设置」一键恢复。\n\n"
                         + "• 方向按住连发是连续短按，不是硬件遥控器的长按；可在设置中关闭或调整间隔。\n\n"
+                        + "• 受 Android 和目标应用限制，不能保证任何界面都可操作；系统登记动作数量也不等于实际能力。\n\n"
                         + "• Android 12 及以下的系统里，方向键与确认键走 root 通道：首次点击时超级用户管理器会弹出授权请求，"
                         + "请选择允许；未 root 的设备无法发送方向键，返回键不受影响。\n\n"
-                        + "• 受 Android 和目标应用限制，不能保证任何界面都可操作；系统登记动作数量也不等于实际能力。\n\n"
                         + "• Android 13 及以上若无障碍开关灰色，可到系统应用详情的更多菜单，手动允许受限设置"
                         + "（仅部分机型存在此选项），再返回开启服务。\n\n"
                         + "• 厂商后台管理或省电策略可能中止服务，请按需手动调整后台、电池限制。"
@@ -623,6 +606,39 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         Button button = Ui.button(this, label, primary);
         button.setOnClickListener(view -> action.run());
         return button;
+    }
+
+    /** 两个按钮并排等分或整行显示；极窄屏自动退化为整行单按钮，避免按钮文字换行。 */
+    private void addPair(LinearLayout parent, boolean inline, int topMargin, Button... buttons) {
+        if (inline) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < buttons.length; i++) {
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                if (i > 0) params.leftMargin = dp(8);
+                row.addView(buttons[i], params);
+            }
+            add(parent, row, topMargin);
+            return;
+        }
+        for (int i = 0; i < buttons.length; i++) add(parent, buttons[i], i == 0 ? topMargin : 10);
+    }
+
+    /** 把若干按钮排到同一行等分宽度；窄屏放不下时按钮文字自动折行。 */
+    private LinearLayout buttonRow(Button... buttons) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < buttons.length; i++) {
+            Button current = buttons[i];
+            current.setTextSize(14);
+            current.setPadding(dp(4), dp(10), dp(4), dp(10));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i > 0) params.leftMargin = dp(8);
+            row.addView(current, params);
+        }
+        return row;
     }
 
     private int dp(float value) {

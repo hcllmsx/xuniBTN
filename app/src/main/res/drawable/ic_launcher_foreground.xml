@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标前景层：四向三角与中心确认圆，缩放 0.72 保持原设计的比例
+     （三角跨度 54dp、中心圆约 20dp，均落在 66dp 安全区内，任何机型遮罩不裁切）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <!-- 上下左右四枚方向三角（源件同款深绿）。 -->
+        <path
+            android:fillColor="#2e7d32"
+            android:pathData="M54,16.5l-9.4,12.5h18.8l-9.4,-12.5Z M54,91.5l-9.4,-12.5h18.8l-9.4,12.5Z M16.5,54l12.5,-9.4v18.8l-12.5,-9.4Z M91.5,54l-12.5,-9.4v18.8l12.5,-9.4Z" />
+        <!-- 中心确认圆（源件同款橙红）。 -->
+        <path
+            android:fillColor="#e76f51"
+            android:pathData="M39.9,54a14.1,14.1 0 1,0 28.2,0a14.1,14.1 0 1,0 -28.2,0Z" />
+    </group>
+</vector>

@@ -30,6 +30,14 @@ public final class SettingsStore {
                 .remove("landscape_x").remove("landscape_y").putBoolean("collapsed", false)
                 .putInt("position_revision", prefs.getInt("position_revision", 0) + 1).apply();
     }
+    /** 恢复除显示意图（enabled）外的全部设置：大小、透明度、连发、触感与圆盘位置。 */
+    public void resetDefaults() {
+        prefs.edit().remove("size").remove("opacity").remove("repeat").remove("interval")
+                .remove("haptic")
+                .remove("portrait_x").remove("portrait_y")
+                .remove("landscape_x").remove("landscape_y").putBoolean("collapsed", false)
+                .putInt("position_revision", prefs.getInt("position_revision", 0) + 1).apply();
+    }
     public static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }

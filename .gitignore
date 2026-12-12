@@ -1,5 +1,6 @@
-/_temp/
-/out_put/
+_temp/
+.temp/
+out_put/
 .gradle/
 **/build/
 /local.properties

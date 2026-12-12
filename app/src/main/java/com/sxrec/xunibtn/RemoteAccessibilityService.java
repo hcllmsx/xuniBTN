@@ -47,17 +47,29 @@ public final class RemoteAccessibilityService extends AccessibilityService
                 && action.getId() <= GLOBAL_ACTION_DPAD_CENTER).count();
     }
 
-    /** 供设置页状态卡展示旧系统的方向键通道说明；Android 13+ 返回空串。 */
-    public String directionNote() {
+    /**
+     * 状态卡标题的 Root 通道状态标记；Android 13+ 走系统方向键、无需 root，返回空串。
+     * 采用基础符号 ✓/?/✗ 而非彩色表情，避免 Android 4.x 老系统字体缺失渲染成方块。
+     */
+    public String rootBadge() {
         if (Build.VERSION.SDK_INT >= 33 || rootInjector == null) return "";
         switch (rootInjector.state()) {
             case RootInjector.STATE_READY:
-                return "本系统为 Android 12 及以下，方向键经 root 通道注入。";
-            case RootInjector.STATE_UNKNOWN:
-                return "本系统为 Android 12 及以下，方向键需已 root 的设备，首次点击时请求授权。";
+                return "Root ✓";
+            case RootInjector.STATE_BLOCKED:
+                return "Root ✗";
             default:
-                return "本系统为 Android 12 及以下，root 通道不可用，方向键无法发送；返回键不受影响。";
+                return "Root ?";
         }
+    }
+
+    /** 供设置页主动发起 root 探测；结果经回调回报，并反映在 rootBadge() 与每秒状态刷新里。 */
+    public void requestRootProbe(RootInjector.CheckListener listener) {
+        if (rootInjector == null) {
+            if (listener != null) listener.onChecked(false);
+            return;
+        }
+        rootInjector.check(listener);
     }
 
     @Override protected void onServiceConnected() {

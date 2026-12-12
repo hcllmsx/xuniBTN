@@ -47,6 +47,38 @@ final class RootInjector {
 
     int state() { return state; }
 
+    /** 主动探测（check）的结果回调，在主线程触发。 */
+    interface CheckListener { void onChecked(boolean ready); }
+
+    /**
+     * 主动探测 root 可用性：已授权设备直接建立常驻 shell（无弹窗），未授权设备触发一次
+     * 授权请求，结果经 CheckListener 回报并反映在 state 上；熔断期内不重复探测。
+     */
+    void check(final CheckListener listener) {
+        try {
+            executor.execute(() -> {
+                boolean ready = false;
+                try {
+                    ready = ensureShell();
+                } catch (IOException error) {
+                    // 熔断期内或 shell 启动失败均按不可用处理。
+                } finally {
+                    if (ready) {
+                        state = STATE_READY;
+                    } else {
+                        state = STATE_BLOCKED;
+                        destroyShell();
+                    }
+                }
+                if (listener != null) {
+                    final boolean ok = ready;
+                    main.post(() -> listener.onChecked(ok));
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
     void sendKey(int keyCode) {
         if (state == STATE_BLOCKED) {
             notifyUnavailable(true);
