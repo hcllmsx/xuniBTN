@@ -407,11 +407,9 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     }
 
     private void showPermissionExplanation(boolean enableAfterConsent) {
-        showTextDialog("启用前，请了解", "• 虚拟按钮通过 Android 无障碍服务显示悬浮遥控器，"
+        showTextDialog("使用须知", "• 虚拟按钮通过 Android 无障碍服务显示悬浮遥控器，"
                         + "只在你操作时发送方向、确认和返回等系统按键。\n\n"
-                        + "• 不读取屏幕内容，不采集或上传操作记录与个人数据。\n\n"
-                        + "• 仅检查更新时联网：先请求 gh-proxy.com，再在失败时请求 GitHub 的公开发布信息。\n\n"
-                        + "• 系统授权由你手动完成；可随时在系统无障碍设置关闭服务。",
+                        + "• 只有被控端应用支持遥控器响应时才会有用，否则本工具也控制不了的。",
                 "去系统设置", () -> {
                     if (enableAfterConsent) settings.putBoolean("enabled", true);
                     openServiceSettings();

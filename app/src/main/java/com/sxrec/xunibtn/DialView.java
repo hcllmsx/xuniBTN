@@ -139,7 +139,10 @@ public final class DialView extends ViewGroup {
             this.direction = direction;
             setBackground(null);
             setContentDescription(label);
-            setFocusable(listener != null);
+            // 悬浮窗禁止持有键盘焦点：注入的方向键一旦被系统派发回本窗口，
+            // 焦点会按默认规则落到第一个可聚焦控件（向上键）上，造成“假按住”的常亮高亮。
+            setFocusable(false);
+            setFocusableInTouchMode(false);
             setClickable(listener != null);
             setSoundEffectsEnabled(false);
             setPadding(0, 0, 0, 0);

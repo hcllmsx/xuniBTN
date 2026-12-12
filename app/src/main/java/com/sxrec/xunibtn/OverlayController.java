@@ -6,12 +6,14 @@ import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -103,6 +105,9 @@ final class OverlayController {
 
     private View buildBubble() {
         Button bubble = Ui.button(service, "OK", true);
+        // 泡泡同样不参与键盘焦点，防止注入的按键在本窗口内点亮它。
+        bubble.setFocusable(false);
+        bubble.setFocusableInTouchMode(false);
         bubble.setTextSize(16);
         bubble.setPadding(0, 0, 0, 0);
         bubble.setMinWidth(0);
@@ -115,7 +120,21 @@ final class OverlayController {
     }
 
     private View buildPanel(int diameter) {
-        LinearLayout panel = Ui.column(service);
+        // 面板根容器整体阻断键盘焦点：注入的按键即使被系统派发回本窗口也无处落脚，
+        // 避免焦点落到某个按钮上造成“假按住”高亮；debug 构建会记录收到的每一次按键，
+        // 便于排查各系统的派发行为差异。
+        LinearLayout panel = new LinearLayout(service) {
+            @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                if (BuildConfig.DEBUG)
+                    Log.d("xuniBTN.Key", "overlay received key " + KeyEvent.keyCodeToString(event.getKeyCode())
+                            + " action=" + event.getAction());
+                return super.dispatchKeyEvent(event);
+            }
+        };
+        panel.setOrientation(LinearLayout.VERTICAL);
+        // 阻断全部子控件获得键盘焦点，值为 ViewGroup.FOCUS_BLOCK_DESCANDANTS（0x60000，平台自 API 1 起固定的公开值）；
+        // 当前 AGP 9.4.1 工具链下按符号名解析不到该常量，故直接使用数值。逐控件 setFocusable(false) 已做双保险。
+        panel.setDescendantFocusability(0x60000);
         panel.setMotionEventSplittingEnabled(false);
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView handle = Ui.text(service, "⠿  拖动位置", 13, Ui.TEXT, false);
@@ -149,6 +168,8 @@ final class OverlayController {
     private void addTool(LinearLayout row, String text, String description, Runnable action) {
         Button button = Ui.button(service, text, false);
         button.setContentDescription(description);
+        button.setFocusable(false);
+        button.setFocusableInTouchMode(false);
         button.setTextSize(13);
         button.setMinWidth(0);
         button.setMinimumWidth(0);

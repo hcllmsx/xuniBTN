@@ -68,10 +68,26 @@ public final class RemoteAccessibilityService extends AccessibilityService
         boolean supported = action == GLOBAL_ACTION_BACK || (action >= GLOBAL_ACTION_DPAD_UP && action <= GLOBAL_ACTION_DPAD_CENTER);
         if (!supported) return;
         try {
-            if (performGlobalAction(action)) lastError = "";
+            boolean accepted = performGlobalAction(action);
+            // debug 构建记录注入结果，配合 `adb logcat -s xuniBTN.Key` 排查各系统派发差异。
+            if (BuildConfig.DEBUG)
+                Log.d("xuniBTN.Key", "performGlobalAction(" + actionName(action) + ") accepted=" + accepted);
+            if (accepted) lastError = "";
             else reportError("系统未接受按键，请检查无障碍服务或重新开启服务。", null);
         } catch (SecurityException | IllegalStateException error) {
             reportError("按键发送失败，请重新开启无障碍服务。", error);
+        }
+    }
+
+    private static String actionName(int action) {
+        switch (action) {
+            case GLOBAL_ACTION_DPAD_UP: return "DPAD_UP";
+            case GLOBAL_ACTION_DPAD_RIGHT: return "DPAD_RIGHT";
+            case GLOBAL_ACTION_DPAD_DOWN: return "DPAD_DOWN";
+            case GLOBAL_ACTION_DPAD_LEFT: return "DPAD_LEFT";
+            case GLOBAL_ACTION_DPAD_CENTER: return "DPAD_CENTER";
+            case GLOBAL_ACTION_BACK: return "BACK";
+            default: return Integer.toString(action);
         }
     }
 
