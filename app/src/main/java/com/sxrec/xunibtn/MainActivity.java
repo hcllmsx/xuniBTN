@@ -11,6 +11,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -59,12 +60,12 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
 
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesListener =
             (preferences, key) -> {
-                if (!isDestroyed()) syncSettings();
+                if (!activityGone()) syncSettings();
             };
 
     private final Runnable statusPoll = new Runnable() {
         @Override public void run() {
-            if (!resumed || isFinishing() || isDestroyed()) return;
+            if (!resumed || isFinishing() || activityGone()) return;
             refreshStatus();
             main.postDelayed(this, 1000);
         }
@@ -75,14 +76,16 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         settings = new SettingsStore(this);
         versionName = installedVersion();
         updateChecker = new UpdateChecker(versionName, this);
-        getWindow().setDecorFitsSystemWindows(false);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
+        if (Build.VERSION.SDK_INT >= 30) {
+            // 旧系统沿用主题默认边到边行为，状态栏/导航栏颜色由 styles-v21 主题提供。
+            getWindow().setDecorFitsSystemWindows(false);
+        }
         buildPage();
         applyBarAppearance();
     }
 
     private void applyBarAppearance() {
+        if (Build.VERSION.SDK_INT < 30) return;
         // The insets controller is only reachable once the window has a decor view.
         WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
         if (controller == null) return;
@@ -110,12 +113,17 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         page.setFillViewport(true);
         page.setClipToPadding(false);
         page.setPadding(0, 0, 0, 0);
-        page.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout());
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
-            return windowInsets;
-        });
+        if (Build.VERSION.SDK_INT >= 30) {
+            page.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout());
+                view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                return windowInsets;
+            });
+        } else {
+            // WindowInsets 现代取值仅 11+ 存在，旧系统交给 fitsSystemWindows 自动避让系统栏。
+            page.setFitsSystemWindows(true);
+        }
         LinearLayout content = Ui.column(this);
         content.setPadding(outer, dp(24), outer, dp(24));
         page.addView(content, new ScrollView.LayoutParams(
@@ -162,7 +170,7 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         buildSettingsCard(right);
         buildAboutCard(right);
         setContentView(page);
-        page.requestApplyInsets();
+        if (Build.VERSION.SDK_INT >= 20) page.requestApplyInsets();
         syncSettings();
         refreshUpdateButton();
     }
@@ -171,7 +179,7 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         LinearLayout card = card();
         card.addView(Ui.text(this, "悬浮遥控器", 16, Ui.MUTED, true), matchWrap());
         statusTitle = Ui.text(this, "读取服务状态", 24, Ui.ACCENT, true);
-        statusTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (Build.VERSION.SDK_INT >= 19) statusTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(card, statusTitle, 12);
         statusDescription = paragraph("");
         add(card, statusDescription, 10);
@@ -265,17 +273,20 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
 
     private SeekBar slider(LinearLayout parent, String key, int min, int max) {
         SeekBar seek = new SeekBar(this);
-        seek.setId(View.generateViewId());
-        seek.setMin(min);
-        seek.setMax(max);
-        seek.setSplitTrack(false);
-        seek.setThumbTintList(controlTint(Ui.ACCENT, Ui.MUTED));
-        seek.setProgressTintList(controlTint(Ui.ACCENT, Ui.MUTED));
-        seek.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.BORDER));
+        seek.setId(Ui.uniqueId());
+        // ProgressBar.setMin 自 API 26 才可用；统一改用偏移映射，各系统行为一致。
+        seek.setMax(max - min);
+        if (Build.VERSION.SDK_INT >= 21) {
+            // 着色与分轨 API 自 5.0 起可用；旧系统保留 Holo 默认外观。
+            seek.setSplitTrack(false);
+            seek.setThumbTintList(controlTint(Ui.ACCENT, Ui.MUTED));
+            seek.setProgressTintList(controlTint(Ui.ACCENT, Ui.MUTED));
+            seek.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.BORDER));
+        }
         seek.setMinimumHeight(dp(48));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser && !syncing) settings.putInt(key, progress);
+                if (fromUser && !syncing) settings.putInt(key, progress + min);
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -292,13 +303,15 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         control.setMinHeight(dp(56));
         control.setPadding(0, dp(8), 0, dp(8));
         control.setSwitchPadding(dp(16));
-        control.setShowText(false);
-        control.setThumbTintList(new ColorStateList(
-                new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
-                new int[] {Ui.ACCENT, Ui.MUTED}));
-        control.setTrackTintList(new ColorStateList(
-                new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
-                new int[] {0xFF64744D, Ui.BORDER}));
+        if (Build.VERSION.SDK_INT >= 23) {
+            // 开关着色自 6.0 起；旧系统保留 Holo 默认外观。
+            control.setThumbTintList(new ColorStateList(
+                    new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+                    new int[] {Ui.ACCENT, Ui.MUTED}));
+            control.setTrackTintList(new ColorStateList(
+                    new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+                    new int[] {0xFF64744D, Ui.BORDER}));
+        }
         control.setOnCheckedChangeListener((button, checked) -> {
             if (!syncing) settings.putBoolean(key, checked);
         });
@@ -314,16 +327,20 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
         if (sizeSlider == null) return;
         syncing = true;
         try {
-            sizeSlider.setProgress(settings.size());
-            opacitySlider.setProgress(settings.opacity());
-            intervalSlider.setProgress(settings.interval());
+            // 滑条采用偏移映射（见 slider()），写入时统一减去各自下限。
+            sizeSlider.setProgress(settings.size() - SettingsStore.MIN_SIZE);
+            opacitySlider.setProgress(settings.opacity() - SettingsStore.MIN_OPACITY);
+            intervalSlider.setProgress(settings.interval() - SettingsStore.MIN_INTERVAL);
             setText(sizeLabel, "圆盘大小 · " + settings.size() + " dp");
             setText(opacityLabel, "透明度 · " + settings.opacity() + "%");
             setText(intervalLabel, "连发间隔 · " + settings.interval() + " ms"
                     + (settings.repeat() ? "" : "（连发已关闭）"));
-            sizeLabel.setLabelFor(sizeSlider.getId());
-            opacityLabel.setLabelFor(opacitySlider.getId());
-            intervalLabel.setLabelFor(intervalSlider.getId());
+            // setLabelFor 自 API 17 起可用，旧系统跳过仅损失无障碍标注。
+            if (Build.VERSION.SDK_INT >= 17) {
+                sizeLabel.setLabelFor(sizeSlider.getId());
+                opacityLabel.setLabelFor(opacitySlider.getId());
+                intervalLabel.setLabelFor(intervalSlider.getId());
+            }
             repeatSwitch.setChecked(settings.repeat());
             hapticSwitch.setChecked(settings.haptic());
             intervalSlider.setEnabled(settings.repeat());
@@ -387,11 +404,20 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
             action = "显示悬浮按钮";
         }
         setText(statusTitle, title);
+        description = appendDirectionNote(description);
         setText(statusDescription, description);
         setText(primaryButton, action);
         setText(collapseButton, settings.collapsed() ? "重新展开圆盘" : "收起为小泡泡");
         collapseButton.setEnabled(showing);
         collapseButton.setAlpha(showing ? 1f : 0.5f);
+    }
+
+    /** 在状态卡说明后追加旧系统方向键通道说明；Android 13+ 无需附加。 */
+    private String appendDirectionNote(String description) {
+        RemoteAccessibilityService service = RemoteAccessibilityService.getInstance();
+        String note = service == null ? "" : service.directionNote();
+        if (note.isEmpty()) return description;
+        return description + "\n「" + note + "」";
     }
 
     private void toggleOverlay() {
@@ -409,7 +435,9 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     private void showPermissionExplanation(boolean enableAfterConsent) {
         showTextDialog("使用须知", "• 虚拟按钮通过 Android 无障碍服务显示悬浮遥控器，"
                         + "只在你操作时发送方向、确认和返回等系统按键。\n\n"
-                        + "• 只有被控端应用支持遥控器响应时才会有用，否则本工具也控制不了的。",
+                        + "• 只有被控端应用支持遥控器响应时才会有用，否则本工具也控制不了的。\n\n"
+                        + "• Android 12 及以下的系统里，方向键与确认键需要设备已获取 root 权限并授权后才能生效；"
+                        + "返回键与悬浮遥控器本身不受影响。",
                 "去系统设置", () -> {
                     if (enableAfterConsent) settings.putBoolean("enabled", true);
                     openServiceSettings();
@@ -457,6 +485,8 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
                         + "• 拖动圆盘顶部手柄可移动位置；圆盘下方依次提供返回、收起和设置。\n\n"
                         + "• 收起后的小泡泡也可拖动，轻点即可恢复圆盘。位置不合适时，可直接重置位置。\n\n"
                         + "• 方向按住连发是连续短按，不是硬件遥控器的长按；可在设置中关闭或调整间隔。\n\n"
+                        + "• Android 12 及以下的系统里，方向键与确认键走 root 通道：首次点击时超级用户管理器会弹出授权请求，"
+                        + "请选择允许；未 root 的设备无法发送方向键，返回键不受影响。\n\n"
                         + "• 受 Android 和目标应用限制，不能保证任何界面都可操作；系统登记动作数量也不等于实际能力。\n\n"
                         + "• Android 13 及以上若无障碍开关灰色，可到系统应用详情的更多菜单，手动允许受限设置"
                         + "（仅部分机型存在此选项），再返回开启服务。\n\n"
@@ -467,7 +497,7 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     }
 
     @Override public void onUpdateResult(UpdateChecker.Result result, boolean manual) {
-        if (isFinishing() || isDestroyed()) return;
+        if (isFinishing() || activityGone()) return;
         refreshUpdateButton();
         if (!manual && (!result.successful || !result.newer)) return;
         pendingUpdate = result;
@@ -482,7 +512,7 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
     }
 
     private void showPendingUpdate() {
-        if (!resumed || isFinishing() || isDestroyed() || currentDialog != null || pendingUpdate == null) return;
+        if (!resumed || isFinishing() || activityGone() || currentDialog != null || pendingUpdate == null) return;
         UpdateChecker.Result result = pendingUpdate;
         boolean manual = pendingManual;
         pendingUpdate = null;
@@ -502,7 +532,7 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
 
     private void showTextDialog(String title, String message, String positive,
                                 Runnable positiveAction, String negative) {
-        if (!resumed || isFinishing() || isDestroyed() || currentDialog != null) return;
+        if (!resumed || isFinishing() || activityGone() || currentDialog != null) return;
         TextView heading = Ui.text(this, title, 22, Ui.TEXT, true);
         heading.setPadding(dp(24), dp(24), dp(24), dp(12));
         ScrollView scroll = new ScrollView(this);
@@ -597,6 +627,11 @@ public final class MainActivity extends Activity implements UpdateChecker.Listen
 
     private int dp(float value) {
         return Ui.dp(this, value);
+    }
+
+    // Activity#isDestroyed 自 API 17 起可用，Android 4.1–4.2 以 isFinishing 近似判定。
+    private boolean activityGone() {
+        return Build.VERSION.SDK_INT >= 17 ? (isFinishing() || isDestroyed()) : isFinishing();
     }
 
     private LinearLayout.LayoutParams matchWrap() {

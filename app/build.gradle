@@ -40,7 +40,8 @@ android {
 
     defaultConfig {
         applicationId = 'com.sxrec.xunibtn'
-        minSdk = 33
+        // Android 4.1 起 performGlobalAction(BACK) 与无障碍服务即可用；方向键在 33+ 走系统全局动作，旧系统走 root 通道。
+        minSdk = 16
         targetSdk = 34
         versionCode = rootProject.ext.appVersionCode
         versionName = rootProject.ext.appVersionName

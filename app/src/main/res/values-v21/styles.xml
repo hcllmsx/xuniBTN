@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 5.0+：Material 主题与系统栏着色；windowLight* 属性取默认值 false，无需声明。 -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#D5F581</item>
+        <item name="android:statusBarColor">#101412</item>
+        <item name="android:navigationBarColor">#101412</item>
+        <item name="android:windowBackground">#101412</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

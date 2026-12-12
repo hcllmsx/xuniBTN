@@ -6,6 +6,10 @@ import android.content.SharedPreferences;
 public final class SettingsStore {
     public static final int MIN_SIZE = 160;
     public static final int MAX_SIZE = 320;
+    public static final int MIN_OPACITY = 25;
+    public static final int MAX_OPACITY = 100;
+    public static final int MIN_INTERVAL = 100;
+    public static final int MAX_INTERVAL = 350;
     public final SharedPreferences prefs;
 
     public SettingsStore(Context context) {
@@ -17,8 +21,8 @@ public final class SettingsStore {
     public boolean repeat() { return prefs.getBoolean("repeat", true); }
     public boolean haptic() { return prefs.getBoolean("haptic", true); }
     public int size() { return clamp(prefs.getInt("size", 220), MIN_SIZE, MAX_SIZE); }
-    public int opacity() { return clamp(prefs.getInt("opacity", 80), 25, 100); }
-    public int interval() { return clamp(prefs.getInt("interval", 160), 100, 350); }
+    public int opacity() { return clamp(prefs.getInt("opacity", 80), MIN_OPACITY, MAX_OPACITY); }
+    public int interval() { return clamp(prefs.getInt("interval", 160), MIN_INTERVAL, MAX_INTERVAL); }
     public void putBoolean(String key, boolean value) { prefs.edit().putBoolean(key, value).apply(); }
     public void putInt(String key, int value) { prefs.edit().putInt(key, value).apply(); }
     public void resetPosition() {

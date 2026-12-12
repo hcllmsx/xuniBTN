@@ -32,7 +32,7 @@ public final class InputProbeActivity extends Activity {
             for (int x = 0; x < 3; x++) {
                 int index = y * 3 + x;
                 Button button = new Button(this);
-                button.setId(View.generateViewId());
+                button.setId(Ui.uniqueId());
                 button.setText(String.format(java.util.Locale.ROOT, "选项 %d", index + 1));
                 button.setOnClickListener(v -> CLICKS.incrementAndGet());
                 row.addView(button, new LinearLayout.LayoutParams(0, 90, 1));

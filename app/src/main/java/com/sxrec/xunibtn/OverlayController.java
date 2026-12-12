@@ -2,17 +2,15 @@ package com.sxrec.xunibtn;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
-import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.view.WindowMetrics;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -35,10 +33,11 @@ final class OverlayController {
     OverlayController(RemoteAccessibilityService service, SettingsStore settings) {
         this.service = service;
         this.settings = settings;
-        manager = service.getSystemService(WindowManager.class);
+        manager = ScreenLayout.windowManager(service);
     }
 
-    boolean isShowing() { return root != null && root.isAttachedToWindow(); }
+    // isAttachedToWindow 自 API 19 起可用，getWindowToken 全版本等价且足够判定。
+    boolean isShowing() { return root != null && root.getWindowToken() != null; }
 
     // Drag positions use physical screen coordinates, independent of text direction.
     @android.annotation.SuppressLint("RtlHardcoded")
@@ -65,14 +64,22 @@ final class OverlayController {
         int width = collapsed ? Ui.dp(service, 56) : diameter;
         int height = collapsed ? width : diameter + Ui.dp(service, 104);
         params = new WindowManager.LayoutParams(width, height,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                // 5.1+ 用无障碍专属悬浮窗（免悬浮窗权限）；旧系统回退应用层常驻弹窗，
+                // 悬浮窗权限在 Android 5.x 及以下是安装即得的普通权限。
+                Build.VERSION.SDK_INT >= 23
+                        ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
-        params.setFitInsetsTypes(0);
-        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
+        if (Build.VERSION.SDK_INT >= 28) {
+            // 值域检查（WrongConstant）要求符号名；常量编译期内联，旧系统不进入此分支。
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         params.setTitle("虚拟按钮方向盘");
         float x = settings.prefs.getFloat(orientation + "_x", 1f);
         float y = settings.prefs.getFloat(orientation + "_y", .6f);
@@ -93,14 +100,9 @@ final class OverlayController {
     }
 
     private void readBounds() {
-        WindowMetrics metrics = manager.getCurrentWindowMetrics();
-        Rect bounds = metrics.getBounds();
-        Insets insets = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        safeBounds = new Rect(insets.left + Ui.dp(service, 6), insets.top + Ui.dp(service, 6),
-                bounds.width() - insets.right - Ui.dp(service, 6),
-                bounds.height() - insets.bottom - Ui.dp(service, 6));
-        orientation = bounds.width() > bounds.height() ? "landscape" : "portrait";
+        // 统一走 ScreenLayout，与自动化测试的触点计算保持同一口径。
+        safeBounds = ScreenLayout.safeBounds(service);
+        orientation = ScreenLayout.orientationOf(safeBounds);
     }
 
     private View buildBubble() {
@@ -176,9 +178,7 @@ final class OverlayController {
         button.setMinimumHeight(0);
         button.setMinHeight(0);
         button.setPadding(0, 0, 0, 0);
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x335F7942), null,
-                Ui.shape(service, Ui.TEXT, 24, false)));
+        button.setBackground(Ui.ghostPressable(service, 0x335F7942, 24));
         button.setOnClickListener(v -> action.run());
         row.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
     }
@@ -207,7 +207,9 @@ final class OverlayController {
                         if (pointer < 0) return true;
                         int index = event.findPointerIndex(pointer);
                         if (index < 0) return true;
-                        float dx = event.getRawX(index) - startX, dy = event.getRawY(index) - startY;
+                        // getRawX(int) 重载自 API 29 才可用；多指按下时拖动已被取消，
+                        // 活动指针即目标手指，用无参重载取值。
+                        float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                         if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
                         if (dragging && isShowing()) {
                             v.setPressed(false);

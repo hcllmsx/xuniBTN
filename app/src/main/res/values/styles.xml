@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <!-- Android 4.1–4.4：Material 主题自 API 21 起才存在，这里回退 Holo 深色无标题主题。 -->
+    <style name="AppTheme" parent="android:style/Theme.Holo.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#D5F581</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:statusBarColor">#101412</item>
-        <item name="android:navigationBarColor">#101412</item>
         <item name="android:windowBackground">#101412</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>

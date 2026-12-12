@@ -15,15 +15,15 @@ import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
-public final class UpdateChecker implements AutoCloseable {
+public final class UpdateChecker {
     public static final String REPOSITORY_URL = "https://github.com/hcllmsx/xuniBTN";
     public static final String RELEASE_URL = REPOSITORY_URL + "/releases/latest";
     public static final String FAILURE_MESSAGE = "检查更新失败，请前往发布页查看";
@@ -139,7 +139,8 @@ public final class UpdateChecker implements AutoCloseable {
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IOException("Unexpected HTTP status");
             }
-            long length = connection.getContentLengthLong();
+            // getContentLengthLong 自 API 24 起可用，旧系统改用 int 版本，未知长度由流式总量检查兑底。
+            int length = connection.getContentLength();
             if (length > MAX_RESPONSE_BYTES) throw new IOException("Response too large");
             try (InputStream input = connection.getInputStream();
                  ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -154,7 +155,8 @@ public final class UpdateChecker implements AutoCloseable {
                     if (total > MAX_RESPONSE_BYTES) throw new IOException("Response too large");
                     output.write(buffer, 0, read);
                 }
-                return StandardCharsets.UTF_8.newDecoder()
+                // StandardCharsets 需 API 19，改用 Charset.forName 以兼容 Android 4.1。
+                return Charset.forName("UTF-8").newDecoder()
                         .onMalformedInput(CodingErrorAction.REPORT)
                         .onUnmappableCharacter(CodingErrorAction.REPORT)
                         .decode(ByteBuffer.wrap(output.toByteArray())).toString();
@@ -261,7 +263,8 @@ public final class UpdateChecker implements AutoCloseable {
         return notes.length() == 0 ? "此版本未提供条目说明，可前往发布页查看。" : notes.toString();
     }
 
-    @Override public void close() {
+    // 不实现 AutoCloseable（API 19 类）；close() 仅由设置页显式调用。
+    public void close() {
         closed = true;
         listener.clear();
         checking = false;

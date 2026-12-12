@@ -14,25 +14,29 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 
-import java.util.function.IntConsumer;
-
 @android.annotation.SuppressLint("ViewConstructor")
 public final class DialView extends ViewGroup {
+    /** 自定义回调接口：java.util.function.IntConsumer 需 API 24，Android 4.x 不提供。 */
+    public interface OnKeyAction {
+        void accept(int action);
+    }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final SettingsStore settings;
-    private final IntConsumer listener;
+    private final OnKeyAction listener;
     private final KeyButton[] keys = new KeyButton[5];
     private final Path segment = new Path();
     private final RectF outerOval = new RectF();
     private final RectF innerOval = new RectF();
 
-    public DialView(Context context, SettingsStore settings, IntConsumer listener) {
+    public DialView(Context context, SettingsStore settings, OnKeyAction listener) {
         super(context);
         this.settings = settings;
         this.listener = listener;
         setWillNotDraw(false);
         setClipChildren(false);
         setMotionEventSplittingEnabled(false);
+        // GLOBAL_ACTION_DPAD_* 为 API 33 常量，编译期内联为整数值，旧系统运行时无碍；
+        // 是否真能注入由 RemoteAccessibilityService 按系统版本分流处理。
         int[] actions = {AccessibilityService.GLOBAL_ACTION_DPAD_UP,
                 AccessibilityService.GLOBAL_ACTION_DPAD_RIGHT,
                 AccessibilityService.GLOBAL_ACTION_DPAD_DOWN,
